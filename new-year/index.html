@@ -132,24 +132,17 @@ const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>'&
 // In January the "old year" is still the one that just ended
 const now=new Date(),OLD=now.getFullYear()-(now.getMonth()<6?1:0),NEW=OLD+1;
 const QS=[
- "Say hello!\nWhat’s your name, how old are you, and how are you feeling right now?",
- `If ${OLD} was a movie, what would it be called?\nWho would play you?`,
- `What was your best day of ${OLD}?\nTell us the whole story.`,
- `What can you do now that you couldn’t do last New Year?`,
- `What was the funniest thing that happened to you in ${OLD}?`,
- `What was hard this year?\nHow did you get through it?`,
- `Who deserves a gold trophy from you for ${OLD}, and what is it for?`,
- `What is something from ${OLD} you would throw in the bin and never see again?`,
- `What do you want to learn or get better at in ${NEW}?\nWhat’s your first step?`,
- `What is one brave thing you will try in ${NEW}?`,
- `You are the boss of the family for one day in ${NEW}. What are we all doing?`,
- `Make three predictions for ${NEW}: one sensible, one silly, and one about you.`,
- `Look into the camera and talk to yourself one year from now. What do you want to say?`,
- `Big finish! Count down from 10, then shout “Happy New Year!” and do your best dance.`];
-const PART=i=>i===0?'Welcome to the show':i<8?`Looking back at ${OLD}`:i<13?`Looking ahead to ${NEW}`:'The grand finale';
+ `How did you do in ${OLD}?\nShow us your score out of 10 using only your face, then explain it!`,
+ `If ${OLD} was a silly movie, what would it be called?\nWho would play you?`,
+ `What was the funniest or most embarrassing thing that happened to you in ${OLD}?`,
+ `You are the boss of the family for one day in ${NEW}.\nWhat ridiculous rules do you make?`,
+ `What will you do in ${NEW}?\nOne real plan, one bonkers plan, then a happy dance!`];
+const PART=i=>i<3?`Looking back at ${OLD}`:`Looking ahead to ${NEW}`;
+// shows filmed with the first, 14-question list have no v: they stay playable but are not continued
+const SET=5;
 const MAX=180;
 const ls={get(k){try{return localStorage.getItem('ny.'+k)}catch{return null}},set(k,v){try{v==null?localStorage.removeItem('ny.'+k):localStorage.setItem('ny.'+k,v)}catch{}}};
-let mine={};try{mine=JSON.parse(ls.get('q')||'{}')||{}}catch{}
+let mine={};try{mine=JSON.parse(ls.get('q5')||'{}')||{}}catch{}
 const Q=i=>mine[i]||QS[i];
 let tt;const toast=m=>{$('toast').textContent=m;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,5000)};
 
@@ -205,7 +198,7 @@ const same=(a,b)=>a.name.trim().toLowerCase()===b.name.trim().toLowerCase();
 async function home(){
  view('home');const S=(await all('shows')).sort((a,b)=>b.at-a.at),C=await all('clips'),g=[];
  for(const s of S){const k=g.find(x=>same(x[0],s));k?k.push(s):g.push([s])}
- $('album').innerHTML=g.map(k=>`<h3>${esc(k[0].name)}</h3><div class="tix">${k.map(s=>`<button data-id="${esc(s.id)}"><span class="big">${esc(s.age)}</span><span>Age ${esc(s.age)}, ${s.year}<br><small>${C.filter(c=>c.sid===s.id).length} of ${QS.length} answers</small></span></button>`).join('')}</div>`).join('')||'<p>No shows yet. Film the first one tonight and watch it together next New Year.</p>';
+ $('album').innerHTML=g.map(k=>`<h3>${esc(k[0].name)}</h3><div class="tix">${k.map(s=>`<button data-id="${esc(s.id)}"><span class="big">${esc(s.age)}</span><span>Age ${esc(s.age)}, ${s.year}<br><small>${C.filter(c=>c.sid===s.id).length}${s.v===SET?` of ${QS.length}`:''} answers</small></span></button>`).join('')}</div>`).join('')||'<p>No shows yet. Film the first one tonight and watch it together next New Year.</p>';
 }
 $('album').onclick=e=>{const b=e.target.closest('[data-id]');if(b)episode(b.dataset.id)};
 
@@ -214,9 +207,9 @@ let cur=null,clips=[];
 const title=s=>`${s.name}, age ${s.age}`;
 async function episode(id){
  cur=(await all('shows')).find(s=>s.id===id);if(!cur)return home();clips=await clipsOf(id);view('ep');
- $('epT').textContent=title(cur);$('epS').textContent=`Filmed ${new Date(cur.at).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})}. ${clips.length} of ${QS.length} answers.`;
- $('movie').hidden=!clips.length;$('cont').hidden=clips.length===QS.length;
- $('clips').innerHTML=QS.map((_,i)=>{const c=clips.find(c=>c.n===i);return`<li><span>${esc(c?c.text:Q(i))}</span><button data-n="${i}" class="${c?'go':''}">${c?'Play':'Record'}</button></li>`}).join('');
+ $('epT').textContent=title(cur);$('epS').textContent=`Filmed ${new Date(cur.at).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})}. ${clips.length}${cur.v===SET?` of ${QS.length}`:''} answers.`;
+ $('movie').hidden=!clips.length;$('cont').hidden=cur.v!==SET||clips.length===QS.length;
+ $('clips').innerHTML=(cur.v===SET?QS.map((_,i)=>i):clips.map(c=>c.n)).map(i=>{const c=clips.find(c=>c.n===i);return`<li><span>${esc(c?c.text:Q(i))}</span><button data-n="${i}" class="${c?'go':''}">${c?'Play':'Record'}</button></li>`}).join('');
 }
 $('back').onclick=home;
 $('clips').onclick=e=>{const b=e.target.closest('[data-n]');if(!b)return;const i=+b.dataset.n;clips.some(c=>c.n===i)?play(i):enter(cur,i)};
@@ -229,7 +222,7 @@ $('yes').onclick=async()=>{$('sure').close();try{for(const c of clips)await rm('
 let pc,purl;
 const load=(c,s)=>{pc=[c,s];URL.revokeObjectURL(purl);purl=URL.createObjectURL(c.blob);$('pv').src=purl;$('pv').play().catch(()=>{});$('pq').textContent=c.text;[...$('years').children].forEach(b=>b.ariaPressed=b.dataset.c===c.id)};
 async function play(i){
- const S=(await all('shows')).filter(s=>same(s,cur)).sort((a,b)=>a.at-b.at),C=(await all('clips')).filter(c=>c.n===i);
+ const S=(await all('shows')).filter(s=>same(s,cur)&&s.v===cur.v).sort((a,b)=>a.at-b.at),C=(await all('clips')).filter(c=>c.n===i);
  const o=S.flatMap(s=>C.filter(c=>c.sid===s.id).map(c=>[c,s]));
  $('years').innerHTML=o.length>1?o.map(([c,s])=>`<button data-c="${esc(c.id)}">Age ${esc(s.age)}</button>`).join(''):'';
  $('years').onclick=e=>{const b=e.target.closest('[data-c]');if(b)load(...o.find(x=>x[0].id===b.dataset.c))};
@@ -269,10 +262,10 @@ async function camStart(){
 }
 async function enter(s,i){run++;cur=s;clips=await clipsOf(s.id);n=i;ls.set('live',s.id);view('show');set('off');camStart()}
 $('start').onsubmit=async e=>{e.preventDefault();const name=$('name').value.trim(),age=String(+$('age').value);if(!name)return;const d=new Date();
- const old=(await all('shows')).find(s=>same(s,{name})&&s.age===age&&s.year===OLD);
+ const old=(await all('shows')).find(s=>same(s,{name})&&s.age===age&&s.year===OLD&&s.v===SET);
  if(old){clips=await clipsOf(old.id);if(clips.length===QS.length){toast('This show is already finished. Here it is.');return episode(old.id)}return enter(old,firstGap())}
  navigator.storage?.persist?.().catch(()=>{});
- const s={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),name,age,year:OLD,at:+d};await put('shows',s);enter(s,0)};
+ const s={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),name,age,year:OLD,v:SET,at:+d};await put('shows',s);enter(s,0)};
 $('camOn').onclick=camStart;
 $('rec').onclick=()=>{
  if(phase==='rec')return stopRec();if(phase!=='ready')return;if(!camOk()||!window.MediaRecorder)return set('off');
@@ -349,11 +342,11 @@ $('fclose').onclick=()=>$('film').close();$('film').onclose=()=>{job++;film=null
 // ---- questions
 const qdraw=()=>$('qf').innerHTML=QS.map((_,i)=>`<label>Question ${i+1}<textarea id="q${i}" rows="3">${esc(Q(i))}</textarea></label>`).join('');
 $('editQ').onclick=()=>{qdraw();$('qs').showModal()};
-$('qf').oninput=e=>{const i=e.target.id.slice(1),t=e.target.value.trim();if(!t||t===QS[i])delete mine[i];else mine[i]=t;ls.set('q',JSON.stringify(mine))};
-$('qreset').onclick=()=>{mine={};ls.set('q',null);qdraw()};
+$('qf').oninput=e=>{const i=e.target.id.slice(1),t=e.target.value.trim();if(!t||t===QS[i])delete mine[i];else mine[i]=t;ls.set('q5',JSON.stringify(mine))};
+$('qreset').onclick=()=>{mine={};ls.set('q5',null);qdraw()};
 
 // ---- boot: allowing the camera can reload the page, so pick the show up again
-(async()=>{const id=ls.get('live'),s=id&&(await all('shows')).find(s=>s.id===id);
+(async()=>{const id=ls.get('live'),s=id&&(await all('shows')).find(s=>s.id===id&&s.v===SET);
  if(s){cur=s;clips=await clipsOf(id);n=firstGap();view('show');set('off')}else home()})();
 }
 </script></body></html>
